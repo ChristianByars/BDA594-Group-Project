@@ -75,7 +75,7 @@ const allCrimes = (city, year) => data.dailyCounts
 describe('Explore seasonal trends', () => {
   it('draws a panel per city with a line per year on one January to December axis', () => {
     setUp();
-    assert.deepEqual(headings(), ['<b>Los Angeles</b>', '<b>San Diego</b>']);
+    assert.deepEqual(headings(), ['<b>Los Angeles · All crime groups</b>', '<b>San Diego · All crime groups</b>']);
     assert.deepEqual(drawn.layout.xaxis.range, ['2000-01-01', '2000-12-31']);
     // The y axes fit their lines, and the note says they don't start at 0.
     assert.deepEqual([drawn.layout.yaxis.rangemode, drawn.layout.yaxis2.rangemode], ['normal', 'normal']);
@@ -185,6 +185,7 @@ describe('Explore seasonal trends', () => {
     let trace = lineNamed('Los Angeles · 2024');
     near(trace.y[trace.x.indexOf('2000-06-01')], (orderOf('Violent') + orderOf('Burglary')) * YEAR_LEVEL[2024]);
     assert.match(note(), /^Crimes shown: .*, added together\./);
+    assert.deepEqual(headings(), ['<b>Los Angeles · Violent + Burglary</b>', '<b>San Diego · Violent + Burglary</b>']);
 
     clickPill(document, 'trendYearCrimes', 'Separate panels');
     assert.deepEqual(headings(), ['Los Angeles · Violent', 'Los Angeles · Burglary', 'San Diego · Violent', 'San Diego · Burglary']
@@ -199,7 +200,7 @@ describe('Explore seasonal trends', () => {
     clickPill(document, 'categoryPills', 'Burglary');
     clickPill(document, 'trendYearCrimes', 'Separate panels');
     clickPill(document, 'groupPills', 'All');
-    assert.deepEqual(headings(), ['<b>Los Angeles</b>', '<b>San Diego</b>']);
+    assert.deepEqual(headings(), ['<b>Los Angeles · All crime groups</b>', '<b>San Diego · All crime groups</b>']);
     assert.deepEqual(pressed('trendYearCrimes'), ['Added together']);
     assert.equal([...byId('trendYearCrimes').children][1].disabled, true);
     assert.match(note(), /Pick 3 or fewer crimes to see them in separate panels\./);

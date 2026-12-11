@@ -11,8 +11,9 @@ import { formatDate, formatMonth, formatNumber, joinNames, themeColors } from '.
 import { UNRELIABLE_LA_GROUPS } from '../dashboard/filters.js';
 import { dashboardLink } from '../dashboard/link.js';
 import { describe, fillZeroDays } from '../dashboard/statistics.js';
+import { CHART_WIDTH, besideHeading, downloadButton, setFigureCaption, svgCanvas } from '../shared/figure-export.js';
 import { setUpCarousel } from './carousel.js';
-import { chartHost, releaseCharts, yearChart } from './year-chart.js';
+import { chartHost, releaseCharts, stackedCharts, yearChart } from './year-chart.js';
 
 const elements = Object.fromEntries([
   'status', 'findingsScope', 'homeScale', 'scopeTitle', 'homeNextTitle', 'homeNextLinks',
@@ -304,29 +305,67 @@ const carousels = {};
 
 /**
  * Fills a card's carousel box with its slides: one for each of PERIODS, then the chart of each full
- * year. `slide(period)` returns the period slide's nodes, `yearsSlide()` the chart slide's.
+ * year. `slide(period)` returns the period slide's nodes, `yearsSlide()` the chart slide's. The chart
+ * slide has a download button that saves its charts (chartSlideImage), named by the card's title.
  */
 function fillCarousel(card, box, slide, yearsSlide) {
   const text = content.home.carousel;
+  const title = content.home.cards?.[card]?.title ?? card;
   const track = document.createElement('div');
   track.className = 'period-track';
-  const make = (title, nodes) => {
+  const make = (label, nodes) => {
     const element = document.createElement('div');
     element.className = 'period-slide';
     const heading = document.createElement('h3');
     heading.className = 'period-label';
-    heading.textContent = title;
+    heading.textContent = label;
     element.append(heading, ...nodes);
     return element;
   };
-  track.append(...PERIODS.map((period) => make(text.periods[period], slide(period))), make(text.periods.years, yearsSlide()));
+  const chartSlide = make(text.periods.years, yearsSlide());
+  besideHeading(chartSlide.querySelector('h3'), downloadButton(() => title, () => chartSlideImage(chartSlide)));
+  track.append(...PERIODS.map((period) => make(text.periods[period], slide(period))), chartSlide);
   const dots = document.createElement('div');
   dots.className = 'period-dots';
   box.replaceChildren(track, dots);
-  const title = content.home.cards?.[card]?.title ?? card;
   carousels[card] = setUpCarousel({
     region: box, frame: box.closest('.finding-card') ?? box, track, dots, label: `${title} ${text.label}`, show: text.show, start: carousels[card]?.state().current ?? START_SLIDE,
   });
+}
+
+/**
+ * A chart slide's image: its charts drawn again as wide as a saved figure, each Map row under its city
+ * and area. Its key and note go in the caption above it (chartSlideCaption).
+ */
+function chartSlideImage(slide) {
+  const rows = [...slide.querySelectorAll('.year-chart-host')].map((host) => {
+    const city = host.closest('.area-charts .finding-city');
+    if (!city) return { host, title: null };
+    const style = window.getComputedStyle(city);
+    return {
+      host,
+      title: [
+        { text: `${city.querySelector('.finding-city-name').textContent} · `, color: style.color },
+        { text: city.querySelector('.finding-city-value').textContent, color: style.getPropertyValue('--city') },
+      ],
+    };
+  });
+  const font = window.getComputedStyle(document.documentElement).getPropertyValue('--font-heading');
+  const svg = stackedCharts(rows, CHART_WIDTH, font);
+  const background = window.getComputedStyle(slide.closest('.section-card')).backgroundColor;
+  return svgCanvas(svg, CHART_WIDTH, Number(svg.getAttribute('height')), { fontSource: slide, background });
+}
+
+/** A saved chart's caption: the card's question, the slide's note and the key to the cities' colors. */
+function chartSlideCaption({ button, name }) {
+  const slide = button.closest('.period-slide');
+  const key = [...slide.querySelectorAll('.year-chart-key li')]
+    .map((item) => ({ color: item.style.getPropertyValue('--city'), label: item.textContent }));
+  return {
+    title: name,
+    lines: [...slide.querySelectorAll('.period-note')].map((note) => note.textContent),
+    legend: key.length ? { items: key } : null,
+  };
 }
 
 /** The chart of each full year: one line per city in its color, its values written by `format`. */
@@ -567,6 +606,7 @@ async function init() {
   setUpFooter();
   renderCardText();
   renderPageText();
+  setFigureCaption(chartSlideCaption);
 
   try {
     const files = ['metadata.json', 'crime_categories.json', 'daily_counts.json', 'city_population.json', 'zip_monthly.json',

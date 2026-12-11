@@ -13,7 +13,8 @@ const WIDTH_INCHES = 6.5;
 const WIDTH_PX = Math.round(DPI * WIDTH_INCHES);
 // A CSS pixel is 1/96 inch: a chart laid out CHART_WIDTH wide and drawn at SCALE fills WIDTH_PX.
 const CSS_PX_PER_INCH = 96;
-const CHART_WIDTH = WIDTH_INCHES * CSS_PX_PER_INCH;
+/** The width in CSS px a chart is laid out at to be saved; drawn at print resolution it fills the image. */
+export const CHART_WIDTH = WIDTH_INCHES * CSS_PX_PER_INCH;
 const SCALE = DPI / CSS_PX_PER_INCH;
 const GAP_CSS_PX = 16;
 // How long "Saved" stays beside the button.
@@ -74,20 +75,17 @@ function isPlotlyChart(element) {
 const barCornersCss = (chart) => `.barlayer .point > path { clip-path: inset(0 round ${chart.classList.contains('is-stacked') ? 12 : 5}px) fill-box; }`;
 
 /**
- * The chart redrawn CHART_WIDTH wide, from Plotly's SVG at print resolution with the page's fonts
- * embedded, since an SVG drawn as an image cannot load fonts of its own.
+ * An <svg> `width` × `height` CSS px drawn on a canvas at print resolution, with the web fonts of the
+ * page element `fontSource` embedded, since an SVG drawn as an image cannot load fonts of its own.
+ * `css` adds style rules; `background` fills the canvas behind the SVG.
  */
-async function plotlyCanvas(chart, htmlToImage) {
-  const height = chart._fullLayout.height;
-  const url = await Plotly.toImage(chart, { format: 'svg', width: CHART_WIDTH, height });
-  // Plotly leaves the quotes of a font name such as "Source Sans 3" unescaped inside style attributes.
-  const markup = decodeURIComponent(url.slice(url.indexOf(',') + 1)).replace(/font-family: "([^"]+)"/g, "font-family: '$1'");
-  const svg = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement;
-  svg.setAttribute('width', String(CHART_WIDTH * SCALE));
+export async function svgCanvas(svg, width, height, { fontSource, css = '', background = null }) {
+  const htmlToImage = await import(HTML_TO_IMAGE);
+  svg.setAttribute('width', String(width * SCALE));
   svg.setAttribute('height', String(height * SCALE));
   const fonts = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-  fonts.textContent = `${await htmlToImage.getFontEmbedCSS(chart)}
-${barCornersCss(chart)}`;
+  fonts.textContent = `${await htmlToImage.getFontEmbedCSS(fontSource)}
+${css}`;
   svg.prepend(fonts);
 
   const image = new Image();
@@ -96,8 +94,23 @@ ${barCornersCss(chart)}`;
   const canvas = document.createElement('canvas');
   canvas.width = image.naturalWidth;
   canvas.height = image.naturalHeight;
-  canvas.getContext('2d').drawImage(image, 0, 0);
+  const context = canvas.getContext('2d');
+  if (background) {
+    context.fillStyle = background;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+  }
+  context.drawImage(image, 0, 0);
   return canvas;
+}
+
+/** The chart redrawn CHART_WIDTH wide from Plotly's SVG, at print resolution. */
+async function plotlyCanvas(chart) {
+  const height = chart._fullLayout.height;
+  const url = await Plotly.toImage(chart, { format: 'svg', width: CHART_WIDTH, height });
+  // Plotly leaves the quotes of a font name such as "Source Sans 3" unescaped inside style attributes.
+  const markup = decodeURIComponent(url.slice(url.indexOf(',') + 1)).replace(/font-family: "([^"]+)"/g, "font-family: '$1'");
+  const svg = new DOMParser().parseFromString(markup, 'image/svg+xml').documentElement;
+  return svgCanvas(svg, CHART_WIDTH, height, { fontSource: chart, css: barCornersCss(chart) });
 }
 
 /** The figures drawn one under another on the card's background, `WIDTH_PX` wide. */
@@ -110,7 +123,7 @@ async function figureCanvas(figures, background) {
   const parts = [];
   for (const figure of figures) {
     parts.push(isPlotlyChart(figure)
-      ? await plotlyCanvas(figure, htmlToImage)
+      ? await plotlyCanvas(figure)
       // The figure's own margins would shift it inside an image of its size, clipping its bottom.
       : await htmlToImage.toCanvas(figure, { pixelRatio, filter, backgroundColor: background, style: { margin: '0' } }));
   }

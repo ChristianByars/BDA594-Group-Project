@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { before, describe, it } from 'node:test';
+import { pathToFileURL } from 'node:url';
 
 import { importFrontend, loadPage } from './helpers/page.js';
 import { FRONTEND } from './helpers/paths.js';
@@ -17,6 +18,9 @@ globalThis.fetch = async (url) => {
   return { ok: true, text: async () => text, json: async () => JSON.parse(text) };
 };
 const home = await importFrontend('home/home.js');
+const { content } = await importFrontend('shared/content.js');
+// The same module home.js imports, so it knows the page's chart boxes.
+const { stackedCharts } = await import(pathToFileURL(join(FRONTEND, 'home/year-chart.js')).href);
 
 // Two cities whose dates overlap on January 2 to 4, 2025.
 const CITIES = [
@@ -222,6 +226,33 @@ describe('the home page on the checked-in data', () => {
       const written = [...chart.querySelectorAll('text.year-chart-axis')].map((node) => node.textContent).filter((text) => /^20\d\d$/.test(text));
       assert.equal(written.at(-1), '2025');
     }
+  });
+
+  it('lets each card\'s chart of each full year be saved, named by the card\'s question', () => {
+    const cards = { compareCities: 'compare', statisticsCities: 'statistics', povertyCities: 'poverty', mapCities: 'map' };
+    for (const [id, card] of Object.entries(cards)) {
+      const buttons = slides(id).map((slide) => slide.querySelector('.figure-download'));
+      assert.deepEqual(buttons.map(Boolean), [false, false, false, false, true], id);
+      assert.equal(buttons[4].getAttribute('aria-label'), `Download ${content.home.cards[card].title} as PNG`);
+      assert.equal(slides(id)[4].querySelector('.figure-head h3').textContent, 'Each year');
+    }
+  });
+
+  it('draws a saved Map chart again at the given width, a row per city under its title, inside a margin', () => {
+    const hosts = [...slides('mapCities')[4].querySelectorAll('.year-chart-host')];
+    const rows = hosts.map((host, index) => ({ host, title: [{ text: `Row ${index}`, color: '#000000' }] }));
+    const svg = stackedCharts(rows, 624, 'serif');
+    const charts = [...svg.querySelectorAll(':scope > svg.year-chart')];
+    assert.equal(charts.length, 3);
+    assert.ok(charts.every((chart) => chart.getAttribute('width') === '600' && chart.getAttribute('x') === '12'));
+    assert.deepEqual([...svg.querySelectorAll(':scope > text')].map((title) => title.textContent), ['Row 0', 'Row 1', 'Row 2']);
+    const bottom = Number(charts[2].getAttribute('y')) + Number(charts[2].getAttribute('height'));
+    assert.equal(Number(svg.getAttribute('height')), bottom + 12);
+    // A line keeps its own color; the page chart's line width is written onto it.
+    const line = charts[0].querySelector('.year-chart-line');
+    const live = window.getComputedStyle(hosts[0].querySelector('.year-chart-line'));
+    assert.equal(line.style.getPropertyValue('stroke'), '');
+    assert.equal(line.style.getPropertyValue('stroke-width'), live.getPropertyValue('stroke-width'));
   });
 
   it('fills each card with an answer and a line per city, rates highest first', () => {

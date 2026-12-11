@@ -80,8 +80,8 @@
   --status-size: var(--size-label);
   --badge-size: 12px;                        /* the count of changed settings */
   --reset-size: var(--size-small);           /* reset buttons */
-  --section-nav-link-size: var(--size-label);  /* a long page's table of contents (section-nav.css) */
-  --site-nav-size: var(--size-small);        /* the page links that stay at the top while scrolling */
+  --section-nav-link-size: 30px;  /* a long page's table of contents (section-nav.css) */
+  --site-nav-size: 30px;        /* the page links that stay at the top while scrolling */
   --meta-size: var(--page-text-size);        /* summary lines, such as the dashboard's selection */
   --table-size: var(--size-small);
   --table-header-size: 11.5px;
@@ -227,7 +227,7 @@
 
   /* The page links that stay at the top once the banner has scrolled away. Everything else that
      sticks to the top, and every anchor jump, starts below this height. */
-  --site-nav-height: 44px;
+  --site-nav-height: 60px;
 
   /* Shadows */
   --shadow-card: 0 1px 3px oklch(0% 0 0 / .04);

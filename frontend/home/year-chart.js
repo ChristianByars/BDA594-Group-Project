@@ -118,6 +118,8 @@ export function yearChart({ years, lines, format, summary, width = DEFAULT_WIDTH
 
 // The observers watching charts on the page, so a redraw can let go of the old ones.
 const observers = new Set();
+// Each chart box's draw(width), so a saved image can draw its chart again at another width.
+const drawings = new WeakMap();
 
 /** Stops watching every chart drawn so far: their boxes are about to be replaced. */
 export function releaseCharts() {
@@ -132,6 +134,7 @@ export function releaseCharts() {
 export function chartHost(draw) {
   const host = document.createElement('div');
   host.className = 'year-chart-host';
+  drawings.set(host, draw);
   let drawnWidth = DEFAULT_WIDTH;
   host.append(draw(drawnWidth));
   if (typeof ResizeObserver === 'function') {
@@ -146,4 +149,60 @@ export function chartHost(draw) {
     observers.add(observer);
   }
   return host;
+}
+
+// The properties the page's stylesheet gives a chart's elements (home.css).
+const PAGE_STYLES = ['fill', 'stroke', 'stroke-width', 'stroke-linejoin', 'font-family', 'font-size', 'font-weight'];
+// A saved image's row title, in px, the space between one row's chart and the next row, and its
+// margin left, right and below, which keeps the charts off the image's edges.
+const ROW_TITLE_PX = 16;
+const ROW_GAP = 16;
+const MARGIN = 12;
+
+/**
+ * Writes the look the stylesheet gives `live`'s chart onto the same-class elements of `svg`, which,
+ * drawn as an image, cannot see the stylesheet. A property an element sets itself, such as a line's
+ * color, is kept.
+ */
+function withPageStyles(svg, live) {
+  for (const element of svg.querySelectorAll('[class]')) {
+    const model = live.querySelector(`.${element.getAttribute('class').split(' ')[0]}`);
+    if (!model) continue;
+    const style = window.getComputedStyle(model);
+    for (const property of PAGE_STYLES) {
+      if (!element.hasAttribute(property)) element.style.setProperty(property, style.getPropertyValue(property));
+    }
+  }
+}
+
+/**
+ * The charts of `rows` drawn again to fill an <svg> `width` px wide, inside MARGIN, one under another,
+ * for a saved image.
+ * Each row is { host, title }: a chart box from chartHost, on the page, and null or the parts of a line
+ * set above its chart, as [{ text, color }]. `font` is the title's font family.
+ */
+export function stackedCharts(rows, width, font) {
+  const svg = node('svg', { width });
+  let top = 0;
+  rows.forEach(({ host, title }, index) => {
+    if (index > 0) top += ROW_GAP;
+    if (title) {
+      const line = node('text', {
+        x: MARGIN, y: top, 'dominant-baseline': 'hanging', 'font-family': font, 'font-size': ROW_TITLE_PX, 'font-weight': 600,
+      });
+      for (const part of title) line.append(node('tspan', { fill: part.color }, part.text));
+      svg.append(line);
+      top += ROW_TITLE_PX * 1.5;
+    }
+    const chart = drawings.get(host)(width - 2 * MARGIN);
+    withPageStyles(chart, host);
+    chart.setAttribute('x', String(MARGIN));
+    chart.setAttribute('y', String(top));
+    svg.append(chart);
+    top += Number(chart.getAttribute('height'));
+  });
+  const height = top + MARGIN;
+  svg.setAttribute('height', String(height));
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  return svg;
 }

@@ -31,12 +31,20 @@ function agePosition(years, year) {
   return years.length > 1 ? years.indexOf(year) / (years.length - 1) : 1;
 }
 
-/** The panels as { title, city, categories }: one per city, or with `split`, per city and crime. */
+/**
+ * The panels as { title, heading, city, categories }: one per city, or with `split`, per city and crime.
+ * The heading drawn above a panel always names its crimes; the title names them only when split.
+ */
 function yearPanels(data, items, split) {
   return filters.cities.flatMap((city) => {
     const name = data.cities[city].name;
-    if (!split) return [{ title: name, city, categories: new Set(filters.categories) }];
-    return items.map((item) => ({ title: `${name} · ${item.name}`, city, categories: new Set(item.categories) }));
+    if (!split) {
+      return [{ title: name, heading: `${name} · ${describeCrimes(data)}`, city, categories: new Set(filters.categories) }];
+    }
+    return items.map((item) => {
+      const title = `${name} · ${item.name}`;
+      return { title, heading: title, city, categories: new Set(item.categories) };
+    });
   });
 }
 
@@ -71,7 +79,7 @@ function panelLines(data, panel, { window, percent }) {
 
 /**
  * The view's panels and Plotly traces. options: { window, percent, split }. Returns
- * { panels, traces, newest, hasRecent }: panels as { title, city, lines }, and newest the latest year drawn.
+ * { panels, traces, newest, hasRecent }: panels as { title, heading, city, lines }, and newest the latest year drawn.
  * Each line is a solid trace, plus a dotted one over its recent days. The key has one gray entry per
  * year, light to dark like every city's shades, and a click on it hides that year in every panel.
  */

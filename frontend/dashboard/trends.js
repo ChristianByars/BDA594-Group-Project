@@ -560,7 +560,7 @@ function renderSeasons(data) {
   const options = readYearOptions(items);
   const theme = themeColors();
   const chart = yearsChart(data, items, options, theme);
-  const titles = chart.panels.map((panel) => panel.title);
+  const titles = chart.panels.map((panel) => panel.heading);
   const hasData = chart.panels.some((panel) => panel.lines.length);
   const singlePanel = titles.length === 1;
   const height = singlePanel ? 480 : 120 + 220 * titles.length;
